@@ -1,0 +1,413 @@
+// ============================================================
+// CaseSaathi — Prisma schema
+// Generated FROM the supplied PostgreSQL schema.sql — NOT redesigned.
+// Source: ~/workspace/casesaathi/schema.sql (230 lines, received 2026-11-29)
+//   12 tables, 6 enums, 8 indexes, 13 foreign keys, 5 unique constraints,
+//   97 columns. File size 11,737 bytes.
+//
+// STATUS: generated-from-SQL, UNAPPLIED. This schema has NOT been tested
+// against a live PostgreSQL database. No migration has been run, no
+// `prisma migrate` / `prisma db push` has been executed, and no live DB
+// exists in this repo. Do NOT claim it is deployed or verified live.
+//
+// MAPPING RULES (SQL -> Prisma, faithful, no renames)
+//   - Table names, field names, enum names and enum values preserved exactly.
+//   - UUID PRIMARY KEY DEFAULT gen_random_uuid()
+//       -> String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+//     (DB generates the UUID; Prisma does not. Requires pgcrypto extension,
+//      which the SQL enables with CREATE EXTENSION IF NOT EXISTS "pgcrypto".)
+//   - TIMESTAMPTZ -> DateTime @db.Timestamptz, DEFAULT now() -> @default(now())
+//   - NUMERIC(12,2) -> Decimal @db.Decimal(12, 2)
+//   - JSONB -> Json @db.JsonB
+//   - INET -> String @db.Inet
+//   - BIGINT -> BigInt
+//   - VARCHAR(n) -> String @db.VarChar(n); TEXT -> String @db.Text
+//   - updated_at columns keep @default(now()) ONLY. The SQL defines NO
+//     trigger to maintain updated_at, so Prisma @updatedAt was NOT added:
+//     adding it would silently change behaviour. App code (or a migration
+//     trigger) must set updated_at on update. See FLAG F6.
+//   - The partial index idx_reminders_remind_at (WHERE status = 'pending')
+//     CANNOT be expressed in a Prisma schema. It is declared below as a
+//     plain @@index and MUST be created with its WHERE clause in raw
+//     migration SQL. See FLAG F7.
+//
+// ============================================================
+// CRITICAL FLAGS — READ BEFORE USING THIS SCHEMA
+// ============================================================
+// F1 — UNVERIFIED STATUTORY SECTIONS IN SEED DATA.
+//   fraud_categories.it_act_sections seed values ('66C, 66D', '66C, 66D, 419',
+//   '66C, 420', '420, 66D') were NOT verified on an official source in the
+//   Phase 0 research (report §5.1: IT Act §§66/66C/66D and BNS/IPC §§318/336/
+//   419/420 not verified on meity.gov.in or any official page). The column
+//   exists because the SQL defines it; its VALUES are UNVERIFIED. The app
+//   must NOT auto-print it_act_sections in generated documents and must show
+//   it only as "unverified — do not rely on" until verified against an
+//   official source. Same for fraud_categories.ncrp_subcategory values
+//   ('UPI Related Frauds', 'Online Financial Fraud', 'Other Cyber Crime'):
+//   the NCRP form flow was not verified on the portal in Phase 0 (report §7.2).
+//
+// F2 — 'npci' IS NOT A FRAUD FILING CHANNEL.
+//   complaint_channels.channel_type includes 'npci'. Per Phase 0 (NPCI UPI
+//   Consolidated Circular v1.0 §§31-33; S5/S6/S8), NPCI redirects fraud
+//   complaints to the member bank and "does not provide direct user support".
+//   Re-scope the 'npci' enum value in app code to UPI HELP in-app
+//   (pending/failed/merchant issues ONLY — never a fraud filing). The app
+//   must never present 'npci' as a place to file a fraud complaint, and must
+//   never present a "three submissions" flow.
+//
+// F3 — OMBUDSMAN IS GATED; npci_dispute_draft IS GATED.
+//   complaint_channels 'ombudsman' and generated_documents document types
+//   'ombudsman_escalation' / 'npci_dispute_draft' must be GATED by the
+//   RB-IOS 2026 eligibility checklist (RBI FAQ Q16/Q17, S9): covered entity
+//   only; bank-first with proof; 30 days without reply (or the longer
+//   RBI/NPCI/Card Network timeline, whichever is higher) or an unsatisfactory
+//   reply; file within 90 days after that timeline expires or the last
+//   communication, whichever is later; complaint to the entity within the
+//   Limitation Act, 1963 period. Never auto-suggest or auto-unlock them. A
+//   1930 / portal report alone does NOT satisfy the bank-first gate.
+//
+// F4 — bank_directory.avg_resolution_days HAS NO VERIFIED SOURCE.
+//   Product field only, for reminder scheduling. Never present it as a
+//   regulatory deadline or a bank commitment.
+//
+// F5 — SENSITIVE FIELDS: APPLICATION-LAYER ENCRYPTION REQUIRED.
+//   fraud_cases.utr_reference, beneficiary_upi_id, beneficiary_account and
+//   bank_accounts.account_last4 MUST be encrypted at the application layer
+//   with AES-256-GCM (versioned encryption metadata, keys in server-side
+//   environment only) before storage, and decrypted only server-side for an
+//   authorised owner. NEVER log these values. NEVER expose them in API
+//   responses except to the owning authenticated user, redacted where the
+//   UI does not need the full value. NEVER place secrets in NEXT_PUBLIC
+//   variables. The SQL stores them as plain VARCHAR — the database does NOT
+//   encrypt them. Encryption is an app-layer obligation, not a column type.
+//   Full bank account numbers are never stored (account_last4 only).
+//
+// F6 — NO updated_at MAINTENANCE IN THE SQL.
+//   The SQL header claims "All tables have created_at / updated_at" —
+//   FALSE. bank_accounts has created_at only; bank_directory has updated_at
+//   only; fraud_categories has NO timestamp columns at all; evidence has
+//   uploaded_at only; case_timeline, reminders, audit_log have created_at
+//   only; scam_advisories has published_at only. And NO updated_at trigger
+//   exists anywhere in the SQL. App code must set updated_at on update, or
+//   a migration must add triggers. Do not assume updated_at is current.
+//
+// F7 — PRISMA CANNOT EXPRESS THE PARTIAL INDEX.
+//   idx_reminders_remind_at ON reminders(remind_at) WHERE status = 'pending'
+//   is a partial index. Prisma has no partial-index syntax; the migration
+//   must create it with raw SQL including the WHERE clause, and the
+//   migration diff must be checked against the original SQL.
+//
+// F8 — GAPS THE APP MUST ENFORCE (NOT IN THE SQL).
+//   (a) No CHECK on fraud_cases.amount_lost > 0 — enforce in app validation.
+//   (b) No duplicate-prevention on reminders (no unique key on
+//       case_id/channel_id/remind_at) — the reminder job must be idempotent
+//       and de-duplicate before insert; mark sent only after provider ack.
+//   (c) generated_documents.content_version is a single integer on the row,
+//       not a version history — editing overwrites content. The brief
+//       requires versioned document history; the app must keep history
+//       itself (e.g. a history record per edit) — do NOT silently redesign
+//       the SQL, record this as a gap for the schema owner to resolve.
+//   (d) No reminder_type column (product_follow_up vs regulatory_window) —
+//       the app must label 7/3/10-day reminders as product recommendations
+//       in code/UI; the distinction is not stored in the DB.
+//   (e) No source_url / verified_on / verification_status columns on
+//       bank_directory or fraud_categories — provenance required by the
+//       Phase 0 seed rule must be kept in a seed manifest file alongside
+//       the seed script, not in the DB.
+//   (f) No case_number generation mechanism in the SQL — the app must
+//       generate case_number (e.g. FR-2026-0231) and handle unique
+//       collisions on insert.
+//   (g) audit_log has no details/metadata column — audit events must NOT
+//       copy sensitive field contents; record action + ids only.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- Enums (values preserved exactly from schema.sql) ---
+
+enum CaseStatus {
+  draft
+  golden_hour
+  filed
+  in_progress
+  escalated
+  resolved_recovered
+  resolved_unrecovered
+  closed
+
+  @@map("case_status")
+}
+
+enum EvidenceType {
+  screenshot_transaction
+  screenshot_chat
+  call_recording
+  sms_screenshot
+  bank_statement
+  other
+
+  @@map("evidence_type")
+}
+
+enum DocumentType {
+  bank_complaint_letter
+  ncrp_draft
+  helpline_talking_points
+  ombudsman_escalation
+  npci_dispute_draft
+
+  @@map("document_type")
+}
+
+enum ChannelType {
+  bank
+  npci
+  ncrp
+  helpline_1930
+  ombudsman
+
+  @@map("channel_type")
+}
+
+enum ChannelStatus {
+  not_started
+  filed
+  acknowledged
+  rejected
+  resolved
+
+  @@map("channel_status")
+}
+
+enum ReminderStatus {
+  pending
+  sent
+  dismissed
+  cancelled
+
+  @@map("reminder_status")
+}
+
+// --- Models (field names preserved exactly from schema.sql) ---
+
+model users {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone_number       String   @unique @db.VarChar(15)
+  full_name          String?  @db.VarChar(100)
+  email              String?  @db.VarChar(150)
+  preferred_language String?  @default("en") @db.VarChar(10)
+  is_phone_verified  Boolean? @default(false)
+  created_at         DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime? @default(now()) @db.Timestamptz(6)
+
+  bank_accounts bank_accounts[]
+  fraud_cases   fraud_cases[]
+  audit_log     audit_log[]
+
+  @@map("users")
+}
+
+model bank_accounts {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String   @db.Uuid
+  bank_name           String   @db.VarChar(100)
+  account_last4       String?  @db.VarChar(4) // FLAG F5: encrypt at app layer (AES-256-GCM)
+  upi_id              String?  @db.VarChar(100)
+  bank_fraud_helpline String?  @db.VarChar(20)
+  created_at          DateTime? @default(now()) @db.Timestamptz(6)
+  // NOTE: no updated_at column in the SQL for this table (FLAG F6).
+
+  users       users         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  fraud_cases fraud_cases[]
+
+  @@map("bank_accounts")
+}
+
+model bank_directory {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bank_name           String   @unique @db.VarChar(100)
+  fraud_helpline      String?  @db.VarChar(20)
+  customer_care       String?  @db.VarChar(20)
+  dispute_portal_url  String?  @db.Text
+  avg_resolution_days Int? // FLAG F4: product field only, never a deadline
+  updated_at          DateTime? @default(now()) @db.Timestamptz(6)
+  // NOTE: no created_at column in the SQL for this table (FLAG F6).
+  // NOTE: no source_url / verified_on / verification_status columns (FLAG F8e)
+  // — provenance lives in the seed manifest, not the DB.
+
+  @@map("bank_directory")
+}
+
+model fraud_categories {
+  id               String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category_code    String  @unique @db.VarChar(50)
+  display_name     String  @db.VarChar(150)
+  ncrp_subcategory String? @db.VarChar(150) // FLAG F1: values UNVERIFIED
+  it_act_sections  String? @db.VarChar(100) // FLAG F1: values UNVERIFIED — never auto-print
+  description      String? @db.Text
+  // NOTE: no timestamp columns in the SQL for this table (FLAG F6).
+
+  fraud_cases     fraud_cases[]
+  scam_advisories scam_advisories[]
+
+  @@map("fraud_categories")
+}
+
+model fraud_cases {
+  id                        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  case_number               String      @unique @db.VarChar(30)
+  user_id                   String      @db.Uuid
+  bank_account_id           String?     @db.Uuid
+  fraud_category_id         String?     @db.Uuid
+  amount_lost               Decimal     @db.Decimal(12, 2) // FLAG F8a: app must enforce > 0
+  currency                  String?     @default("INR") @db.VarChar(3)
+  transaction_datetime      DateTime?   @db.Timestamptz(6)
+  utr_reference             String?     @db.VarChar(50) // FLAG F5: encrypt at app layer
+  beneficiary_upi_id        String?     @db.VarChar(100) // FLAG F5: encrypt at app layer
+  beneficiary_account       String?     @db.VarChar(50) // FLAG F5: encrypt at app layer
+  narrative_raw             String?     @db.Text
+  narrative_generated       String?     @db.Text
+  status                    CaseStatus? @default(draft)
+  reported_within_golden_hour Boolean?  @default(false)
+  created_at                DateTime?   @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime?   @default(now()) @db.Timestamptz(6)
+
+  users               users              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  bank_accounts       bank_accounts?     @relation(fields: [bank_account_id], references: [id])
+  fraud_categories    fraud_categories?  @relation(fields: [fraud_category_id], references: [id])
+  evidence            evidence[]
+  generated_documents generated_documents[]
+  complaint_channels  complaint_channels[]
+  case_timeline       case_timeline[]
+  reminders           reminders[]
+  audit_log           audit_log[]
+
+  @@index([user_id], name: "idx_fraud_cases_user_id")
+  @@index([status], name: "idx_fraud_cases_status")
+  @@map("fraud_cases")
+}
+
+model evidence {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  case_id         String        @db.Uuid
+  evidence_type   EvidenceType
+  file_url        String        @db.Text
+  file_name       String?       @db.VarChar(255)
+  file_size_bytes BigInt?
+  uploaded_at     DateTime?     @default(now()) @db.Timestamptz(6)
+
+  fraud_cases fraud_cases @relation(fields: [case_id], references: [id], onDelete: Cascade)
+
+  @@index([case_id], name: "idx_evidence_case_id")
+  @@map("evidence")
+}
+
+model generated_documents {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  case_id         String        @db.Uuid
+  document_type   DocumentType
+  content         String        @db.Text
+  content_version Int?          @default(1) // FLAG F8c: single integer, NOT a history table
+  generated_by_ai Boolean?      @default(true)
+  pdf_url         String?       @db.Text
+  created_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime?     @default(now()) @db.Timestamptz(6)
+
+  fraud_cases fraud_cases @relation(fields: [case_id], references: [id], onDelete: Cascade)
+
+  @@index([case_id], name: "idx_documents_case_id")
+  @@map("generated_documents")
+}
+
+model complaint_channels {
+  id                     String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  case_id                String         @db.Uuid
+  channel                ChannelType // FLAG F2: 'npci' = UPI HELP in-app only, never a fraud filing
+  status                 ChannelStatus? @default(not_started)
+  reference_number       String?        @db.VarChar(100)
+  filed_at               DateTime?      @db.Timestamptz(6)
+  expected_resolution_by DateTime?      @db.Timestamptz(6)
+  notes                  String?        @db.Text
+  created_at             DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime?      @default(now()) @db.Timestamptz(6)
+
+  fraud_cases fraud_cases @relation(fields: [case_id], references: [id], onDelete: Cascade)
+  reminders   reminders[]
+
+  @@unique([case_id, channel])
+  @@index([case_id], name: "idx_complaint_channels_case_id")
+  @@map("complaint_channels")
+}
+
+model case_timeline {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  case_id           String   @db.Uuid
+  event_type        String   @db.VarChar(50)
+  event_description String?  @db.Text
+  metadata          Json?    @db.JsonB
+  created_at        DateTime? @default(now()) @db.Timestamptz(6)
+
+  fraud_cases fraud_cases @relation(fields: [case_id], references: [id], onDelete: Cascade)
+
+  @@index([case_id], name: "idx_timeline_case_id")
+  @@map("case_timeline")
+}
+
+model reminders {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  case_id    String          @db.Uuid
+  channel_id String?         @db.Uuid
+  remind_at  DateTime        @db.Timestamptz(6)
+  message    String          @db.Text
+  status     ReminderStatus? @default(pending)
+  created_at DateTime?       @default(now()) @db.Timestamptz(6)
+  // NOTE: no reminder_type column (FLAG F8d) — product vs regulatory-window
+  // labelling lives in app code/UI, not the DB.
+
+  fraud_cases        fraud_cases         @relation(fields: [case_id], references: [id], onDelete: Cascade)
+  complaint_channels complaint_channels? @relation(fields: [channel_id], references: [id])
+
+  // FLAG F7: the SQL partial index (WHERE status = 'pending') cannot be
+  // expressed here. Declared as a plain index; the migration must add the
+  // WHERE clause with raw SQL.
+  @@index([remind_at], name: "idx_reminders_remind_at")
+  @@map("reminders")
+}
+
+model audit_log {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String?  @db.Uuid
+  case_id    String?  @db.Uuid
+  action     String   @db.VarChar(100)
+  ip_address String?  @db.Inet
+  user_agent String?  @db.Text
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  // NOTE: no details/metadata column (FLAG F8g) — record action + ids only,
+  // never sensitive field contents.
+
+  users       users?       @relation(fields: [user_id], references: [id])
+  fraud_cases fraud_cases? @relation(fields: [case_id], references: [id])
+
+  @@index([case_id], name: "idx_audit_log_case_id")
+  @@map("audit_log")
+}
+
+model scam_advisories {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title             String            @db.VarChar(200)
+  description       String?           @db.Text
+  fraud_category_id String?           @db.Uuid
+  source            String?           @db.VarChar(100)
+  published_at      DateTime?         @default(now()) @db.Timestamptz(6)
+
+  fraud_categories fraud_categories? @relation(fields: [fraud_category_id], references: [id])
+
+  @@map("scam_advisories")
+}
