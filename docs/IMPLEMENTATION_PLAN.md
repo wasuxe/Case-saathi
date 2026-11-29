@@ -381,31 +381,256 @@ demo, validation fix re-verified, idempotency proven at the action
 level, probe data cleaned up, user data untouched. **Not
 production-ready.**
 
-## Phase 5 — Document Intelligence
+## Phase 5 — Document Intelligence ✅ COMPLETE (demo, not live)
 
-- Deterministic templates (bank letter, cybercrime draft, 1930 talking points).
-- Narrative-only LLM service (LLM receives narrative_raw only).
-- Validation, document editor, version history (`content_version` increments on every saved edit).
+Built on the Phase 4 app (artifact slug `casesaathi`). Each case in My Cases
+now has a Documents screen: the 3 deterministic documents generated
+server-side from the case's validated fields only — bank complaint letter,
+cybercrime complaint draft (cybercrime.gov.in), 1930 helpline talking
+points. Missing fields stay visible `[TO BE FILLED]` placeholders; no
+statutory section numbers anywhere; no recovery promises; no invented
+reference numbers. The narrative is the user's own words, labelled
+"narrative as written — no AI rewrite yet" (`generated_by_ai: false`) —
+no LLM is connected and no API key exists, so the deterministic stub ships.
+Documents are editable with version history (every saved edit increments
+`content_version` and keeps the previous version with its edit time; empty
+content is rejected). Mark-ready is blocked — in the UI and on the server —
+until mandatory fields are filled. The RBI Ombudsman and NPCI/UPI HELP
+documents stay locked behind the four RB-IOS gates, listed on their cards.
+LLM provider decision (user chose option C, 2026-11-29): Gemini Flash-Lite
+free tier via Google AI Studio, DEMO ONLY — free-tier content may be used
+by Google to improve products and may be read by reviewers, so no real
+victim narrative is ever sent to it; the LLM receives only `narrative_raw`.
+Design record: `docs/DOCUMENT_GENERATION.md`.
 
-**Acceptance:** structured fields populate deterministically; LLM output contains no invented dates/names/amounts/legal assertions; incomplete mandatory documents cannot be marked ready.
+### Phase 5 acceptance contract
 
-## Phase 6 — Filing and Case Management
+**1. What was implemented:** the Documents screen + document server
+actions in the artifact; `docs/DOCUMENT_GENERATION.md` in the repo
+(deterministic templates, narrative-only LLM service design, editor +
+version history, mark-ready gate, RB-IOS gating, security/privacy,
+honest limits). No repo code files were added in this phase;
+`backend/documents.ts` (Phase 2) remains the reference implementation.
 
-- Complaint channels (configurable records), acknowledgement tracking, case dashboard, timeline.
-- RB-IOS gated checklist (four gates, computed dates).
+**2. Files:** created `docs/DOCUMENT_GENERATION.md`; changed this plan
+(this section). The app changes live in the hosted artifact `casesaathi`
+(source under `workspace/ts-spaces/casesaathi/`, not pushed to git — same
+as Phases 3–4). Migration 0002 stays queued/unapplied, `schema.sql`
+untouched (FLAG F9).
 
-**Acceptance:** channels link to official destinations; statuses update from user-recorded acknowledgements; RB-IOS stays locked until eligible; no auto-submission anywhere.
+**3. Tests executed (builder verification, probed through the artifact's
+server actions on the sandbox DB — not the builder's word alone):**
+- Generation: 3 documents generated for a valid probe case (HDFC Bank,
+  INR 7500, 20 November 2026, category display name, last-4 9876, case
+  FR-2026-0007, profile name/phone) — all fields populated deterministically
+  and exactly; narrative verbatim as written, `generatedByAi` false;
+  reference numbers left as `[TO BE FILLED]` placeholders; no IT Act /
+  BNS / BNSS sections; explicit "does not guarantee recovery" wording.
+- Edit: empty edit rejected ("Document content cannot be empty"); a real
+  edit incremented `content_version` 1→2 and a reference fill 2→3, with
+  both previous versions kept in `document_history` (version number +
+  edited timestamp + full prior content); the reference value replaced the
+  placeholder in the text.
+- Mark-ready: rejected on the bank letter while the bank reference was
+  missing (error named the missing fields); succeeded after the reference
+  was filled; talking points marked ready immediately (no mandatory
+  references, per spec).
+- Gated: `generateGatedDocument` for `ombudsman_escalation` rejected with
+  all four unmet RB-IOS gates listed.
+- Validation regression: amount `"0"` rejected ("Amount lost must be more
+  than zero"); UTR `"bad utr!!"` rejected; valid completed case saved;
+  amount-only partial draft saved.
+- Cleanup: probe cases/documents/history deleted afterwards; final
+  `getState` shows only the user's pre-existing case (id 4) and profile —
+  user data untouched.
 
-## Phase 7 — Reminders and Educational Features
+**4. Tests passed and failed:** all server-action probes above passed.
+No failures. One limit, honestly stated: the demo LLM rewrite path was
+not exercised (no Gemini key exists, by design); the stub is what ships,
+and the demo-only rewrite on labelled sample narratives is untested until
+a key is configured server-side. The Documents screen rendering rests on
+the builder's probe, not an independent visual check by the coordinator.
 
-- Scheduled reminders (7/3/10-day product follow-ups labelled as such; RB-IOS 30/90-day window labelled as the admissibility window), notification delivery with retry and duplicate prevention, user preferences respected.
-- Know Your Rights, Scam Advisories (content driven by the source register).
+**5. Known issues:** no Gemini API key configured (by design — demo
+only); `pdf_url` stays empty until a storage provider exists; real
+multi-device version-history conflicts untested (no live backend). No
+unverified numbers or statutory sections appeared in any new copy.
 
-**Acceptance:** reminders fire once (no duplicates); no reminder is presented as a government deadline except the labelled RB-IOS window.
+**6. Security implications:** the LLM boundary is enforced by
+construction (narrative-only input); no key, OTP, token, or secret in
+the repo, the app's demo storage, or any document. Sensitive fields
+(UTR, beneficiary identifiers, account last-4) are never sent to the LLM
+and never logged. FLAG F9 still open (encrypted columns too small;
+migration 0002 queued).
 
-## Phase 8 — Independent Quality Review
+**7. Remaining dependencies:** live Postgres (migrations 0001 + 0002),
+Gemini API key as a server-side secret (demo-only free tier; a paid tier
+with no-training terms is a separate Phase 9 decision for live use),
+storage provider for signed-URL PDF export, SMS/OTP provider,
+scheduler/Web Push — all still needed for live.
+
+**8. Next phase readiness:** Phase 6 (Filing and Case Management) is
+ready to start — complaint channels, acknowledgement tracking, case
+dashboard, timeline, RB-IOS gated checklist. No LLM decision blocks it.
+
+**Acceptance:** deterministic documents generated, edited with version
+history, mark-ready gated, RB-IOS gating enforced, validation regression
+passing, probe data cleaned up, user data untouched. **Not
+production-ready.**
+
+## Phase 6 — Filing and Case Management ✅ COMPLETE (demo, not live)
+
+Built on the Phase 5 app (artifact slug `casesaathi`). Each case now has five complaint channel cards — bank, 1930 helpline, cybercrime portal, UPI HELP, RBI Ombudsman — with verified destinations only (SBI grievance portal crcf.sbi.co.in, cybercrime.gov.in, cms.rbi.org.in when eligible, 1930 / SBI 1800 11 1109 / HDFC 1800 258 6161, safe fallback for other banks), a Copy document action for the matching generated document, and plain wording that UPI HELP is for pending/failed/merchant issues only in the UPI app — never a fraud filing channel. Users record their own filings (reference number required for bank/portal/Ombudsman, optional for 1930 and UPI HELP) with server-validated status transitions (not_started → filed → acknowledged → resolved; rejected from filed/acknowledged) and a case timeline of every filing and status change, newest first. Follow-ups are always labelled "CaseSaathi suggests checking…" (bank 7 days, UPI 3 days, cybercrime 10 days), never a deadline. My Cases is now a dashboard — case number, ₹ amount with Indian grouping, status chip with text label, N-of-5 channel progress, next suggested action — opening a case detail with summary, channels, documents with versions, evidence, and timeline in one place. The Ombudsman card carries the four-gate RB-IOS checklist with computed window-open (bank complaint date + 30 days) and window-close (+90 days) dates; Ombudsman filings are refused server-side until all gates pass, and a 1930/portal filing never counts toward the bank-first gate. No automated submission anywhere — the user files on the official channels themselves.
+
+### Phase 6 acceptance contract
+
+**1. What was implemented:** the Channels + Dashboard + Timeline screens and their server actions in the artifact (`recordfiling`, `updatefilingstatus`, `saveombudsmaninputs`, `getstate` with filings/timeline/eligibility). No repo code files were added in this phase; `backend/cases.ts` (`checkRbIosEligibility`), `backend/documents.ts` (gated docs) and `backend/reminders.ts` (follow-up copy/dates) from Phase 2 remain the reference implementations.
+
+**2. Files:** changed this plan (this section). The app changes live in the hosted artifact `casesaathi` (source under `workspace/ts-spaces/casesaathi/`, not pushed to git — same as Phases 3–5). Migration 0002 stays queued/unapplied, `schema.sql` untouched (FLAG F9).
+
+**3. Tests executed (coordinator verification, probed through the artifact's server actions on the sandbox DB — not the builder's word alone; builder's own probes agree):**
+- Baseline: `getState` showed only the user's pre-existing case (id 4, FR-2026-0004) and profile — filings, timeline, documents, evidence all empty.
+- Validation regression: amount `"0"` rejected ("Amount lost must be more than zero"); UTR `"bad utr!!"` rejected ("UTR must be 1–50 letters or digits"); valid completed probe case saved (id 7, HDFC, ₹7,500, QR scam, 12-digit UTR, last-4 9876, 20+ char narrative).
+- Documents: 3 standard documents generated for the probe case — bank letter, cybercrime draft, 1930 talking points — deterministic from validated fields only, `generated_by_ai: false`, reference numbers as `[TO BE FILLED]` placeholders, no invented fields, no IT Act/BNS/BNSS sections, explicit "does not guarantee recovery" wording.
+- Filing recording: bank filing without a reference refused; with reference HDFC-CMP-98765 (filed 2026-10-01) saved; 1930 filing with no reference accepted; every filing/status change wrote a timeline event (7 events, newest first, including `case_created`, `case_completed`, `documents_generated`, `filing_recorded`, `filing_status_changed`).
+- Status transitions: filed → resolved refused with the allowed steps listed ("acknowledged, rejected"); filed → acknowledged succeeded.
+- RB-IOS gating: Ombudsman filing on the fresh case refused with the three unmet gates listed; after the bank filing aged past 30 days, eligibility computed eligible=true with all four gates passing and window 2026-10-31 → 2027-01-29, and the Ombudsman filing (reference CMS-RBI-555) then succeeded. The unsatisfactory-reply route via `saveombudsmaninputs` was verified by the builder to flip eligibility the same way. A 1930/portal filing never counts toward the bank-first gate.
+- Cleanup: probe case 7 deleted afterwards; final `getState` shows only the user's case (id 4) and profile — filings, timeline, documents, evidence all empty again, user data untouched.
+
+**4. Tests passed and failed:** all server-action probes above passed. No failures. One limit, honestly stated: the actual clipboard write of Copy document could not be exercised inside the sandboxed probe browser (the button renders and calls `navigator.clipboard` with a select-and-copy fallback; the document text it copies is the server-generated content verified above). The Channels/Dashboard/Timeline screen rendering rests on the builder's audit probe, not an independent visual check by the coordinator.
+
+**5. Known issues:** the gated ombudsman/NPCI documents stay locked even when the Ombudsman channel unlocks — Phase 6 gates the channel and its filing, per the brief; generating the gated documents still runs the same RB-IOS check (Phase 5 behaviour, unchanged). Real multi-device conflict handling and real service-worker cache behaviour remain untested (no live backend). No unverified numbers or statutory sections appeared in any new copy.
+
+**6. Security implications:** no auto-submission, no scraping, no unofficial gov APIs — the app only records what the user reports. No key, OTP, token, or secret in the repo, the app's demo storage, or any filing. Sensitive fields (UTR, beneficiary identifiers, account last-4) are never sent to any LLM and never logged. FLAG F9 still open (encrypted columns too small; migration 0002 queued).
+
+**7. Remaining dependencies:** live Postgres (migrations 0001 + 0002), Gemini API key as a server-side secret (demo-only free tier; a paid tier with no-training terms is a separate Phase 9 decision for live use), storage provider for signed-URL PDF export, SMS/OTP provider, scheduler/Web Push — all still needed for live.
+
+**8. Next phase readiness:** Phase 7 (Reminders and Educational Features) is ready to start — scheduled reminders (7/3/10-day product follow-ups, RB-IOS 30/90-day window), notification delivery with retry and duplicate prevention, Know Your Rights and Scam Advisories. The follow-up suggestions recorded in Phase 6 are display-only; the scheduler itself is Phase 7 work.
+
+**Acceptance:** channels link to official destinations; statuses update from user-recorded acknowledgements; RB-IOS stays locked until eligible; no auto-submission anywhere; validation and document regressions passing; probe data cleaned up; user data untouched. **Not production-ready.**
+
+## Phase 7 — Reminders and Educational Features ✅ COMPLETE (demo, not live)
+
+Built on the Phase 6 app (artifact slug `casesaathi`). Recording a filing now auto-creates its product follow-up reminder — bank +7 days, UPI HELP +3 days, cybercrime portal +10 days, 1930 helpline +10 days — always worded "CaseSaathi suggests checking…", never a deadline. A bank filing also creates the two RBI Ombudsman admissibility window reminders (window opens at bank complaint date + 30 days, or the longer recorded timeline; closes 90 days after the timeline expires or the last communication, whichever is later), labelled as the admissibility window, never a promise of recovery. New Reminders screen with a "Due now" view, per-case reminder lists, status chips (pending / sent / dismissed / cancelled) and Dismiss / Cancel; server-side duplicate prevention refuses a same case + channel reminder within 1 hour as a CONFLICT, and the same client key returns the existing reminder. Nothing is marked "sent" — there is no scheduler or Web Push provider in this demo, and the app says so plainly, showing the 1h → 6h → 24h (max 3 retries) delivery policy as text. Know Your Rights is rebuilt only from the Regulatory Source Register (bank-first with proof, 1930 / 112 / cybercrime.gov.in, RB-IOS gating in plain words including free filing routes, 14448 guidance-only, ₹30 lakh + ₹3 lakh compensation, the RBI 2017 liability position in general terms with the explicit caveat never to assume zero liability, evidence preservation, UPI safety, verified SBI/HDFC numbers plus the safe fallback), and Scam Advisories has one card per fraud category with only the two verified statistics (McAfee 2023, 47% of Indian adults exposed; Home Ministry / Rajya Sabha, seniors ₹4,005 cr in 2025) with sources shown. Every education screen is labelled general educational information, not legal advice. No IT Act / BNS / BNSS section numbers anywhere; no recovery promised.
+
+### Phase 7 acceptance contract
+
+**1. What was implemented:** the Reminders + Know Your Rights / Scam Advisories screens and their server actions in the artifact (`createreminder`, `createwindowreminders`, `setreminderstatus`, `getstate` now returns all reminders). One alignment fix: `channels.ts` helpline_1930 followUpDays changed null → 10 so the Phase 6 channel card and the Phase 7 engine agree with `backend/reminders.ts` (1930 +10 days). `backend/reminders.ts` (Phase 2) remains the reference implementation for dates, copy, dedupe, and backoff.
+
+**2. Files:** changed this plan (this section). The app changes live in the hosted artifact `casesaathi` (source under `workspace/ts-spaces/casesaathi/`, not pushed to git — same as Phases 3–6). Migration 0002 stays queued/unapplied, `schema.sql` untouched (FLAG F9).
+
+**3. Tests executed (coordinator verification, probed through the artifact's server actions on the sandbox DB — not the builder's word alone; builder's own probes agree):**
+- Baseline: `getState` showed only the user's pre-existing case (id 4, FR-2026-0004) and profile — reminders, filings, documents, evidence, timeline all empty.
+- Validation regression: amount `"0"` rejected ("Amount lost must be more than zero"); UTR `"bad utr!!"` rejected ("UTR must be 1–50 letters or digits"); valid completed probe case saved (id 8, HDFC, ₹12,500, QR scam, 12-digit UTR, last-4 1234, 20+ char narrative).
+- Documents regression: 3 standard documents generated for the probe case — bank letter, cybercrime draft, 1930 talking points — deterministic from validated fields only, `generated_by_ai: false`, narrative as written, references as `[TO BE FILLED]`, "does not guarantee recovery" wording, no invented fields, no section numbers.
+- Filing + auto-reminders: bank filing with reference HDFC-CMP-11111 filed 2026-11-20 saved; auto-created bank follow-up due 2026-11-27 (+7), RB-IOS window open 2026-12-20 (+30) and close 2027-03-20 (+90) — matching the Phase 6 eligibility window exactly; timeline gained `reminder_created` events.
+- Reminder creation: UPI HELP reminder due 2026-11-23 (+3), cybercrime portal 2026-11-30 (+10), 1930 helpline 2026-11-30 (+10); all messages use the "CaseSaathi suggests…" wording; window messages state "not a promise of recovery".
+- Duplicate prevention: `createreminder` for the same case + channel + filed date refused with CONFLICT ("A reminder for this case and channel is already scheduled around that time. No duplicate was created."); same clientKey returned the same reminder id 4 twice (idempotent); `createwindowreminders` re-run returned the existing ids [2, 3] — no duplicates.
+- Dismiss: reminder 4 dismissed, a second dismiss refused ("already dismissed"), and it stayed dismissed in the final `getState`.
+- Cleanup: probe case 8 deleted afterwards; final `getState` shows only the user's case (id 4) and profile — reminders, filings, documents, evidence, timeline all empty again, user data untouched.
+
+**4. Tests passed and failed:** all server-action probes above passed. No failures. Limits, honestly stated: the Reminders / Know Your Rights / Scam Advisories screen rendering and the "Due now" view rest on the builder's audit probe, not an independent visual check by the coordinator (education copy is client-side content; the coordinator verified it only through the builder's copy audit — grep found no IT Act/BNS section numbers anywhere, and the word "deadline" appears only in pre-existing Phase 3/6 negations and in code comments/action descriptions, never in new user-facing follow-up copy — and through the server-side reminder messages and document text quoted above). Live push delivery, real scheduler behaviour, and real multi-device reminder state remain untested (no live backend).
+
+**5. Known issues:** no reminder can ever be marked "sent" in this demo — there is no scheduler or Web Push provider; the app states this plainly. The gated ombudsman/NPCI documents still run the Phase 5 RB-IOS check (unchanged). No unverified numbers, statutory sections, or deadline wording appeared in any new user-facing copy.
+
+**6. Security implications:** no key, OTP, token, or secret in the repo, the app's demo storage, or any reminder. Sensitive fields (UTR, beneficiary identifiers, account last-4) are never sent to any LLM and never logged; Gemini Flash-Lite remains demo-only with no key configured. FLAG F9 still open (encrypted columns too small; migration 0002 queued).
+
+**7. Remaining dependencies:** live Postgres (migrations 0001 + 0002), scheduler/Web Push provider for live reminder delivery, Gemini API key as a server-side secret (demo-only free tier; a paid tier with no-training terms is a separate Phase 9 decision for live use), storage provider for signed-URL PDF export, SMS/OTP provider — all still needed for live.
+
+**8. Next phase readiness:** Phase 8 (Independent Quality Review) is ready to start — security audit, domain accuracy re-check (S1–S15), UX review, backend review, E2E testing (10-step journey), performance, accessibility. Phase 7 adds no new live dependency beyond those already listed.
+
+**Acceptance:** reminders fire once (no duplicates — verified by CONFLICT refusal and idempotent client keys); no reminder is presented as a government deadline except the labelled RB-IOS window; education content is verified-source only and labelled not legal advice; validation and document regressions passing; probe data cleaned up; user data untouched. **Not production-ready.**
+
+## Phase 8 — Independent Quality Review ✅ COMPLETE (review only — no new features)
 
 - Security audit; domain accuracy review (re-check S1–S15); UX review; backend review; E2E testing (10-step journey); performance testing (Lighthouse, PWA checks); accessibility testing (automated checks + manual pass).
+
+### Phase 8 acceptance contract
+
+**1. What was implemented:** nothing was built — this phase is a review. Full
+findings are in `docs/QUALITY_REVIEW.md`. Security audit of the demo app
+(artifact slug `casesaathi`) and `backend/*.ts`; domain accuracy re-check of
+every user-facing number, helpline, link and regulatory claim against
+`REGULATORY_SOURCE_REGISTER.md` S1–S15; UX + accessibility review; backend
+module review; 10-step E2E journey probed through the artifact's server
+actions; performance/accessibility notes.
+
+**2. Files created or changed:** `docs/QUALITY_REVIEW.md` (new, 24.5 KB);
+`docs/IMPLEMENTATION_PLAN.md` (this section). No artifact files were edited;
+no fix edit was made in this phase — no finding met the "critical and safely
+fixable" bar. No commit / push in this phase.
+
+**3. Architecture decisions:** none — review only. Existing decisions stand;
+FLAG F9 (migration 0002 queued/unapplied) unchanged; `schema.sql` untouched;
+Gemini Flash-Lite remains demo-only with no key.
+
+**4. Tests executed:** (a) security audit — server-side validation re-probe
+(amount 0, bad UTR, bad beneficiary, 9-char narrative), logging grep (zero
+`console.*` in server/client), upload probes (.exe, 11 MB PNG, valid PNG),
+auth probes (wrong/correct demo OTP), secrets grep, LLM-boundary review,
+full-account-number checks, status-transition probes; (b) domain re-check —
+grep over all client/server source for section numbers, ack prefixes,
+unverified stats, non-SBI/HDFC numbers, and copy review of every channel,
+document and rights/advisories screen; (c) E2E 10-step journey through
+server actions: onboarding → home → triage → Golden Hour → intake (valid
++ partial draft) → evidence → documents (generate + edit + mark-ready
+gating) → channels (file bank with reference, acknowledge) → reminders
+(auto-created, duplicate refused) → rights/advisories; (d) UX/a11y source
+review — touch targets, focus styles, labels/aria, Hindi coverage;
+(e) performance notes — bundle sizes measured, offline behaviour as in
+Phase 4.
+
+**5. Tests passed and failed:** E2E 10/10 steps pass. Validation re-probe:
+all 4 invalid inputs rejected; valid + partial drafts saved. Uploads: .exe
+and 11 MB PNG rejected; valid PNG saved. Status transitions: filed →
+acknowledged succeeded, filed → resolved refused with allowed steps.
+Ombudsman filing refused with unmet gates; 1930-only case still shows
+bank-first FAIL (1930 never satisfies the gate). Reminders: bank +7d
+2026-11-27, window 2026-12-20 → 2027-03-20, duplicate CONFLICT, dismiss +
+second-dismiss refused. **Failed / not run:** no Lighthouse scores, no PWA
+install test, no real service-worker run, no automated a11y scan, no
+screen-reader pass, no multi-user IDOR test (demo is single-user) — none
+claimed. Failures recorded as findings, not concealed: see item 6.
+
+**6. Known issues (full detail in `docs/QUALITY_REVIEW.md`):** **Critical —
+none.** **Medium — M1** no owner-scoping/IDOR enforcement in the demo
+artifact (live route layer must enforce it; threat model T1 residual
+medium); **M2** sensitive fields stored in plaintext in the demo DB (F5/F9;
+no encryption claimed live); **M3** zero visible focus indicators in the
+UI (WCAG 2.4.7); **M4** secondary pill buttons (status "Mark as …",
+Dismiss/Cancel, language toggle) ≈22–26 px, below the 44 px token.
+**Low — L1** "portal report is not itself an FIR" stated as flat fact
+(spec says phrase cautiously); **L2** re-sign-in creates a duplicate
+profile row (id 1 → 2); **L3** document amounts unformatted ("INR 12500");
+**L4** generated documents English-only; **L5** `docs/TEST_STRATEGY.md`
+and `docs/DECISIONS/` still outstanding; **L6** demo OTP public by design
+with no rate limiting in the artifact. Domain mismatches found: 1 (L1);
+all other numbers, links and claims match S1–S15. Probe cases 9 and 10
+were deleted after the E2E run; final `getState` shows only the user's
+case 4 and profile.
+
+**7. Security implications:** no critical security finding is open. The two
+medium security findings are live-readiness blockers, not demo defects:
+M1 (owner-scoping must be implemented in the route layer and tested with a
+second-user IDOR suite before live use) and M2 (F9 blocks app-layer
+encryption; no real victim data in the demo). No secrets, keys or OTPs in
+code; no sensitive values in logs; no LLM receives anything but
+narrative_raw; no real victim narrative sent to any LLM.
+
+**8. Remaining dependencies:** live Postgres (migrations 0001 + 0002),
+scheduler/Web Push provider, Gemini API key as a server-side secret
+(demo-only free tier; a paid tier with no-training terms is a separate
+Phase 9 decision), storage provider for signed-URL uploads/PDF export,
+SMS/OTP provider — all still needed for live. Lighthouse / PWA install /
+real service worker / automated a11y scan / screen-reader pass still
+unrun (Phase 9).
+
+**9. Next phase readiness:** Phase 9 (Deployment) is a separate decision and
+is NOT started by this review. Before deployment, the Phase 9 owner must
+close or explicitly accept M1–M4, apply migration 0002 with its paired
+`COLUMN_WIDTHS` change, run the live test suite (including IDOR, log-audit
+and upload tests), run Lighthouse and the a11y scan, and re-verify S1–S15
+URLs (register maintenance rule 1).
 
 **Acceptance:** findings addressed or documented; no critical security finding open; E2E journey passes end to end.
 
