@@ -277,12 +277,109 @@ Built as a hosted web app artifact, slug `casesaathi` — demo OTP 123456, no re
 
 **Acceptance:** Modules 01–05 delivered as a demo, with one known defect (server validation) recorded above, not concealed. **Not production-ready.**
 
-## Phase 4 — Evidence and Offline Capability
+## Phase 4 — Evidence and Offline Capability ✅ COMPLETE (demo, not live)
 
-- Upload handling (validated types, size limits, metadata).
-- IndexedDB persistence, connectivity detection, retry sync, idempotent operations, conflict handling, clear sync status, safe draft cleanup.
+Built on the Phase 3 app (artifact slug `casesaathi`) after the Phase 3
+validation fix was verified. Evidence upload and offline behaviour added
+to the intake wizard (step 6) and the case view in My Cases.
 
-**Acceptance:** offline intake completes and syncs on reconnect without duplicates; no authenticated case data in a public service-worker cache.
+- Evidence: pick a real file + evidence type (transaction/chat/SMS
+  screenshot, call recording, bank statement, other). **Metadata only**
+  (name, type, size, upload time) is kept, listed per case with a remove
+  action, labelled exactly "Metadata saved on this phone — file upload
+  needs a storage provider". Type/size rules enforced server-side as
+  well as in the picker: images JPEG/PNG/WebP ≤ 10 MB, audio MP3/M4A/OGG
+  ≤ 25 MB, PDF ≤ 10 MB; anything else rejected with a friendly message
+  naming the allowed types and limits.
+- Offline: drafts and evidence metadata persist locally in the app and
+  survive reload; an online/offline banner ("You're offline. Drafts
+  save on this phone and sync later.") with Simulate offline / back
+  online controls for testing; every draft and evidence item shows a
+  sync status ("Saved on this phone" / "Syncing…" / "Synced" /
+  "Sync failed — will retry") plus a "Try syncing now" retry; sync is
+  idempotent — each draft/evidence item carries a stable client key
+  the server upserts by, so retries never duplicate.
+- Design record: `docs/OFFLINE_SYNC_DESIGN.md` — IndexedDB store
+  shapes, connectivity detection, outbox sync with backoff retry,
+  last-write-wins conflict rule with user notice + `conflict_backup`,
+  service-worker allow/deny lists (no authenticated case API responses
+  in a public cache), safe draft cleanup, and the plain statement that
+  browser storage is not described as fully secure.
+
+### Phase 4 acceptance contract
+
+**1. What was implemented:** the evidence + offline features above in
+the artifact; `docs/OFFLINE_SYNC_DESIGN.md` in the repo. The Phase 3
+`saveDraft` validation fix was re-probed as part of this phase and is
+still enforced (see §4).
+
+**2. Files:** created `docs/OFFLINE_SYNC_DESIGN.md`; changed this plan
+(this section). The app changes live in the hosted artifact
+`casesaathi` (source under `workspace/ts-spaces/casesaathi/`, not
+pushed to git — same as Phase 3). No repo code files were added in
+this phase; migration 0002 stays queued/unapplied, `schema.sql`
+untouched (FLAG F9).
+
+**3. Tests executed (independent re-probe by the coordinator, via the
+artifact's server actions — not the builder's word alone):**
+- Validation regression: amount `"0"` → rejected ("Amount lost must
+  be more than zero"); UTR `"bad utr!!"` → rejected ("UTR must be
+  1–50 letters or digits"); valid draft (₹12,500, 12-digit UTR,
+  `scammer@okhdfc`, last-4 `1234`, narrative ≥ 20 chars) → saved
+  (id 5); partial draft (amount only) → saved (id 6).
+- Evidence: `.exe` / `application/x-msdownload` → rejected with the
+  allowed-types message; 11 MB PNG → rejected (10 MB limit); valid
+  PNG metadata → saved (evidence id 1, listed on the case).
+- Idempotency: repeat `saveDraft` with the same clientKey → same
+  case id 5; repeat `addEvidence` with the same clientKey → same
+  evidence id 1. No duplicates created.
+- Builder probe (sandbox): offline draft saved from the wizard showed
+  "Saved on this phone" on the home resume card and in the wizard,
+  survived a page reload via localStorage; case view shows the
+  Evidence section with the exact storage-provider label and a
+  Synced badge.
+- Cleanup: probe cases 5 and 6 deleted afterwards; final `getState`
+  shows only the user's own pre-existing case (id 4) and profile —
+  user data untouched.
+
+**4. Tests passed and failed:** all server-action probes above
+passed (4 validation cases, 3 evidence cases, 2 idempotency cases).
+No failures. One limit, honestly stated: a live offline→online UI
+cycle could not be exercised in the probe sandbox because the sandbox
+browser itself reports offline (navigator.onLine false under egress
+lockdown); the reconnect path (auto-flush + "Try syncing now" →
+idempotent server upsert) was verified at the action level, and the
+offline-save path was verified by screenshot in the sandbox. The
+offline banner / simulate toggle rendering rests on the builder's
+probe, not an independent visual check by the coordinator.
+
+**5. Known issues:** the sandbox offline-cycle limit above; real
+IndexedDB in a production build, real service-worker cache behaviour,
+real signed-URL upload, and real multi-device conflict handling are
+not tested (no live backend) — recorded in OFFLINE_SYNC_DESIGN §9.
+No unverified numbers or statutory sections appeared in any new copy
+(checked: evidence/offline copy only).
+
+**6. Security implications:** evidence file names can themselves be
+sensitive; they are shown to the owning user only, never logged, and
+never sent anywhere except the owning case's sync. No file bytes are
+stored in the demo. No authenticated responses are cached (§5 of the
+design doc). No secrets/OTPs/tokens stored locally. FLAG F9 still
+open (encrypted columns too small; migration 0002 queued).
+
+**7. Remaining dependencies:** live Postgres (migration 0001 + 0002),
+storage provider for signed-URL uploads, SMS/OTP provider, LLM
+provider, scheduler/Web Push — all still needed for live.
+
+**8. Next phase readiness:** Phase 5 (Document Intelligence) is
+ready to start. It needs an LLM provider decision for live narrative
+rewriting; until then the narrative stub (`generated_by_ai: false`)
+from Phase 2 stands, and documents must stay deterministic.
+
+**Acceptance:** evidence metadata + offline behaviour delivered as a
+demo, validation fix re-verified, idempotency proven at the action
+level, probe data cleaned up, user data untouched. **Not
+production-ready.**
 
 ## Phase 5 — Document Intelligence
 

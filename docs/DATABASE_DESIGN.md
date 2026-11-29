@@ -123,6 +123,8 @@ AES-256-GCM envelopes (JSON: version, IV, ciphertext, auth tag) are ~110–200 c
 
 `backend/encryption.ts` `encryptField()` throws `COLUMN_TOO_SMALL` rather than truncating. A follow-up migration must widen these columns (e.g. TEXT) or move ciphertext to a companion store **before any encrypted value can be stored live**. Do not "fix" this by shortening the IV/tag. This is the highest-priority open item from Phase 2.
 
+**Decision (2026-11-29, schema owner — user chose option A): widen to TEXT.** Follow-up migration `prisma/migrations/0002_widen_encrypted_columns/migration.sql` is drafted and QUEUED — status UNAPPLIED, because no live PostgreSQL exists in this environment. It widens all four columns to TEXT and does NOT edit `schema.sql`; `0001_init` stays a verbatim copy of the supplied SQL. Paired change required when the migration is applied: update `backend/encryption.ts` `COLUMN_WIDTHS` (currently 50/100/50/4) to reflect TEXT and re-run the Phase 2 smoke test, which must then show `fitsColumn() == true` for all four fields. Prisma needs no change (String has no length). Apply the migration only against a live database, never here.
+
 ---
 
 ## 1. Verification against the Phase 0 expected tables
